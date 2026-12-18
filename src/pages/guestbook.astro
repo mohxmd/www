@@ -1,23 +1,12 @@
 ---
-export const prerender = false;
+export const prerender = true;
 
-import { desc } from "drizzle-orm";
-import { actions } from "astro:actions";
-import { getDb, guestbook } from "#/db";
 import Layout from "#/layouts/layout.astro";
+import GuestbookEntries from "#/features/guestbook/components/guestbook-entries.astro";
 
 import Text from "#/components/ui/text.astro";
 import Input from "#/components/ui/input.astro";
 import Button from "#/components/ui/button.astro";
-import * as List from "#/components/ui/list";
-import Date from "#/components/ui/date.astro";
-
-const result = Astro.getActionResult(actions.addEntry);
-// eslint-disable-next-line no-console
-if (result?.error) console.error(result.error);
-
-const db = getDb();
-const entries = await db.select().from(guestbook).orderBy(desc(guestbook.published));
 ---
 
 <Layout title="Mohammed's blog | Guestbook">
@@ -28,9 +17,8 @@ const entries = await db.select().from(guestbook).orderBy(desc(guestbook.publish
     </div>
 
     <form
+      data-guestbook-form
       x-data="{ name: '', message: '' }"
-      method="POST"
-      action={actions.addEntry}
       class="border-border bg-card grid grid-cols-1 gap-3 rounded-lg border p-4 md:grid-cols-[1fr_2fr_auto] md:items-start"
     >
       <Input type="text" name="name" placeholder="Your Name" x-model="name" required />
@@ -43,6 +31,7 @@ const entries = await db.select().from(guestbook).orderBy(desc(guestbook.publish
       />
 
       <Button
+        data-guestbook-submit
         :disabled="!name.trim() || !message.trim()"
         :class="{ 'opacity-50 cursor-not-allowed': !name.trim() || !message.trim() }"
         type="submit"
@@ -50,30 +39,82 @@ const entries = await db.select().from(guestbook).orderBy(desc(guestbook.publish
       >
         Sign
       </Button>
+
+      <p
+        data-guestbook-error
+        role="alert"
+        hidden
+        class="text-destructive text-fluid-sm md:col-span-3"
+      >
+      </p>
     </form>
 
-    <List.Root class="divide-border divide-y rounded-md border">
-      {
-        entries.length > 0 ? (
-          entries.map((entry) => (
-            <List.Item class="flex items-start justify-between gap-3 p-3">
-              <div class="min-w-0">
-                <Text size="fluid-base" class="truncate font-medium">
-                  {entry.name}
-                </Text>
-                <Text size="fluid-base" class="text-muted-foreground text-pretty">
-                  {entry.message}
-                </Text>
-              </div>
-              <Date value={entry.published} class="text-muted-foreground shrink-0 text-xs" />
-            </List.Item>
-          ))
-        ) : (
-          <List.Item class="border-border bg-card text-muted-foreground rounded-md border border-dashed p-4 text-center italic">
-            No messages yet — be the first to sign the guestbook ✍️
-          </List.Item>
-        )
-      }
-    </List.Root>
+    <GuestbookEntries server:defer>
+      <div
+        slot="fallback"
+        class="border-border bg-card text-muted-foreground divide-border divide-y rounded-md border"
+      >
+        <div class="animate-pulse p-3">
+          <div class="bg-muted mb-2 h-4 w-28 rounded"></div>
+          <div class="bg-muted h-4 w-3/4 rounded"></div>
+        </div>
+        <div class="animate-pulse p-3">
+          <div class="bg-muted mb-2 h-4 w-24 rounded"></div>
+          <div class="bg-muted h-4 w-2/3 rounded"></div>
+        </div>
+      </div>
+    </GuestbookEntries>
   </section>
 </Layout>
+
+<script>
+  import { actions } from "astro:actions";
+  import { navigate } from "astro:transitions/client";
+
+  function bindGuestbookForm() {
+    const form = document.querySelector<HTMLFormElement>("[data-guestbook-form]");
+    if (!form || form.dataset.ready) return;
+    form.dataset.ready = "1";
+
+    const submitBtn = form.querySelector<HTMLButtonElement>("[data-guestbook-submit]");
+    const errorEl = form.querySelector<HTMLParagraphElement>("[data-guestbook-error]");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!submitBtn || submitBtn.dataset.submitting === "1") return;
+
+      submitBtn.dataset.submitting = "1";
+      submitBtn.disabled = true;
+      const previousLabel = submitBtn.textContent;
+      submitBtn.textContent = "Signing…";
+      if (errorEl) {
+        errorEl.hidden = true;
+        errorEl.textContent = "";
+      }
+
+      try {
+        const { error } = await actions.addEntry(new FormData(form));
+        if (error) {
+          if (errorEl) {
+            errorEl.textContent = error.message;
+            errorEl.hidden = false;
+          }
+          return;
+        }
+        await navigate("/guestbook", { history: "replace" });
+      } catch {
+        if (errorEl) {
+          errorEl.textContent = "Could not save your note. Please try again.";
+          errorEl.hidden = false;
+        }
+      } finally {
+        delete submitBtn.dataset.submitting;
+        submitBtn.disabled = false;
+        submitBtn.textContent = previousLabel;
+      }
+    });
+  }
+
+  bindGuestbookForm();
+  document.addEventListener("astro:after-swap", bindGuestbookForm);
+</script>

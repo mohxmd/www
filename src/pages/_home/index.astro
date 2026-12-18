@@ -7,6 +7,7 @@ import NoteCard from "#/components/ui/note-card.astro";
 
 import RecentPosts from "./_components/recent-posts.astro";
 import Hero from "./_components/hero.astro";
+import HeroTerminal from "#/features/terminal/components/hero-terminal.astro";
 import Contact from "./_components/contact.astro";
 import ProjectCard from "../projects/_components/project-card.astro";
 
@@ -15,14 +16,14 @@ import Armin from "#/assets/armin.gif";
 import Text from "#/components/ui/text.astro";
 
 const projects = (await getCollection("projects")).sort(
-  (a, b) =>
-    new Date(b.data.createdAt ?? 0).valueOf() - new Date(a.data.createdAt ?? 0).valueOf()
+  (a, b) => new Date(b.data.createdAt ?? 0).valueOf() - new Date(a.data.createdAt ?? 0).valueOf()
 );
 const lastThreeProjects = projects.slice(0, 2);
 ---
 
 <Layout title="Mohammed's blog" class="space-y-6">
   <Hero />
+  <HeroTerminal projects={projects.map((project) => project.data)} />
   <RecentPosts />
 
   <section class="grid auto-rows-fr grid-cols-1 gap-2 md:grid-cols-2">
